@@ -27,6 +27,13 @@ def ma_shift_fn(score: Score, conv):
     return lambda x: sum(g for b, g in gaps if b <= x)
 
 
+def lead_in_sec(score: Score) -> float:
+    """曲の頭に置く余白(秒)。掻撥の前の弦を、拍頭の前に鳴らせるだけの長さ。"""
+    biwa = instruments.INSTRUMENTS["biwa"]
+    return max((biwa.pre_time(ev.symbol, ev.beat_sec) - ev.start_sec
+                for ev in score.events if ev.part == "biwa"), default=0.0) if score.events else 0.0
+
+
 def render(
     score: Score,
     mute: set[str] | None = None,
@@ -43,6 +50,12 @@ def render(
         ev.beat_sec = conv(ev.beat + 1) - conv(ev.beat)  # その位置での1拍の秒数
         ev.start_sec = conv(ev.beat) + shift(ev.beat)
         ev.end_sec = conv(ev.beat + ev.dur) + shift(ev.beat + ev.dur)
+    # 曲の頭の掻撥は拍頭より前から弾き始めるので、その分だけ全体を後ろへずらして前に余白を取る
+    lead = lead_in_sec(score)
+    if lead > 0:
+        for ev in score.events:
+            ev.start_sec += lead
+            ev.end_sec += lead
 
     end = max((ev.end_sec for ev in score.events), default=0.0) + 4.5
     out = np.zeros((int(end * SR) + 1, 2))

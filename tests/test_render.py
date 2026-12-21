@@ -25,8 +25,9 @@ def test_render_mix_is_stereo_finite_and_normalised():
     assert data.ndim == 2 and data.shape[1] == 2
     assert np.all(np.isfinite(data))
     assert 0.5 < np.max(np.abs(data)) <= 0.9
-    # 4拍 @90BPM = 約2.7秒 + 余韻
-    assert len(data) / render.SR == pytest.approx(4 * 60 / 90 + 4.5, abs=0.1)
+    # 4拍 @90BPM = 約2.7秒 + 余韻 + 曲の頭の掻撥の余白
+    lead = min(ev.start_sec for ev in sc.events)   # 拍 0 の音が余白の分だけ後ろにずれている
+    assert len(data) / render.SR == pytest.approx(4 * 60 / 90 + 4.5 + lead, abs=0.1)
     for ev in sc.events:
         assert ev.end_sec > ev.start_sec
 
@@ -112,3 +113,23 @@ def test_kakko_roll_is_slower_and_follows_tempo():
     assert slow[1] == pytest.approx(0.22 / I.KAKKO_ROLL_SPEED)
     assert [t / 1.0 for t in slow] == pytest.approx([t / 0.5 for t in fast])   # 拍で見ると同じ
     assert all(b > a for a, b in zip(slow, slow[1:]))
+
+
+def test_opening_biwa_sweep_keeps_its_arpeggio():
+    """曲の頭の掻撥も、前の弦が拍頭より前に順に鳴る(全体が余白の分だけ後ろへずれる)。"""
+    import numpy as np
+    from gagaku import render, score, instruments
+    sc = score.parse("mode: 平調\ntempo: 60\n[琵琶] 丄 - - - |\n[笙] 乙 - - - |\n")
+    out = render.render(sc, reverb=0)
+    lead = instruments.INSTRUMENTS["biwa"].pre_time("丄", 1.0)
+    assert lead > 0.5   # 4弦の掻撥は 0.75 拍前から
+    for ev in sc.events:   # 楽譜上の拍頭は、余白の分だけ後ろ
+        assert abs(ev.start_sec - lead) < 1e-9
+    # 余白の中で前の弦がすでに鳴っている(全部が同時ではない)
+    sr = render.SR
+    head = np.abs(out[: int(lead * 0.5 * sr)]).max()
+    assert head > 0.01
+    # 曲の頭に掻撥がなければ余白は入らない
+    sc2 = score.parse("mode: 平調\n[琵琶] 単丄 - |\n")
+    render.render(sc2, reverb=0)
+    assert sc2.events[0].start_sec == 0

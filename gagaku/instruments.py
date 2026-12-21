@@ -493,6 +493,12 @@ class Biwa(Instrument):
         span = min(BIWA_PICKUP_BEATS * beat_sec, max_pre)
         return [-span * (n_strings - 1 - k) / n_strings for k in range(n_strings)]
 
+    def pre_time(self, sym, beat_sec: float) -> float:
+        """掻撥が拍頭より前に弾き始める秒数(単音・同時の和音は 0)。"""
+        if "+" in sym or sym.startswith("単") or sym not in BIWA_POS:
+            return 0.0
+        return -self.sweep_times(BIWA_POS[sym][0] + 1, beat_sec)[0]
+
     def staff_pitches(self, sym, octave, mode):
         if "+" in sym:   # 同時に鳴らす和音(アルペジオなし)
             return [shift_note(self._note(*BIWA_POS[p], mode), octave) for p in sym.split("+")], False
